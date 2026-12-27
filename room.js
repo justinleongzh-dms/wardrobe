@@ -31,18 +31,18 @@ export function cutout(img,max=512,kind=''){
   const[c,g]=mk(W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.drawImage(img,0,0,W,H);const im=g.getImageData(0,0,W,H),p=im.data,m=new Uint8Array(N),hist=new Uint32Array(256);let cnt=0;
   for(let i=0;i<N;i++){const j=i*4,v=Math.min(p[j],p[j+1],p[j+2]);m[i]=v;if(v<249){hist[v]++;cnt++}}
   let s=0,med=0;while(med<255&&(s+=hist[med])<cnt/2)med++;if(/^glasses/.test(kind))med=60;
-  const light=med>196,shoe=/dress|sneaker|boots/.test(kind),TH=light?251:250,wall=new Uint8Array(N);for(let i=0;i<N;i++)wall[i]=m[i]<TH?1:0;
+  const light=med>196,shoe=/dress|sneaker|boots/.test(kind),TH=light?251:250,sn=shoe&&kind!=='dress',wall=new Uint8Array(N);for(let i=0;i<N;i++)wall[i]=m[i]<(light&&sn?i>N*.42?238:250:TH)?1:0; // sn: sneakers can have white soles, so their edge is told from the soft shadow by its step
   const grow=(a,r)=>{let b=a;for(let q=0;q<r;q++){const o=b.slice();for(let i=0;i<N;i++)if(b[i]){const x=i%W;if(x)o[i-1]=1;if(x<W-1)o[i+1]=1;if(i>=W)o[i-W]=1;if(i<N-W)o[i+W]=1}b=o}return b};
   const chroma=i=>{const j=i*4;return Math.max(p[j],p[j+1],p[j+2])-m[i]},low=Math.max(112,med+45);
-  const R=light?3:0,w2=grow(wall,R),out=new Uint8Array(N),st=new Int32Array(N);let n=0;
+  const R=light?sn?1:3:0,w2=grow(wall,R),out=new Uint8Array(N),st=new Int32Array(N);let n=0;
   const push=i=>{if(!out[i]&&!w2[i]){out[i]=1;st[n++]=i}};
   for(let x=0;x<W;x++){push(x);push(N-1-x)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
-  while(n){const i=st[--n],x=i%W;for(const b of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(b>=0&&b<N&&!out[b]){if(!w2[b])push(b);else if(!light&&m[b]>low&&Math.abs(m[b]-m[i])<=7&&chroma(b)<16){out[b]=1;st[n++]=b}}}
+  while(n){const i=st[--n],x=i%W;for(const b of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(b>=0&&b<N&&!out[b]){if(!w2[b])push(b);else if(!light&&m[b]>low&&Math.abs(m[b]-m[i])<=(sn?4:7)&&chroma(b)<16){out[b]=1;st[n++]=b}}}
   let o2=grow(out,R+1);
-  const HO=/glasses/.test(kind)?214:kind==='belt'?232:kind==='tie'?205:253,HA=/^glasses/.test(kind)?.0012:kind==='belt'?.0009:.0007;if(!light&&!shoe&&kind!=='sunglasses'){ // see-through holes: lenses, the middle of a rolled belt
+  const HO=/glasses/.test(kind)?214:kind==='belt'?232:kind==='tie'?205:253,HA=/^glasses/.test(kind)?.0012:kind==='belt'?.0009:.0007;if(!light&&(!shoe||sn)&&kind!=='sunglasses'){ // see-through holes: lenses, the middle of a rolled belt
     const seen=new Uint8Array(N);for(let a=0;a<N;a++){if(seen[a]||o2[a]||m[a]<HO)continue;const l=[a];seen[a]=1;for(let q=0;q<l.length;q++){const i=l[q],x=i%W;for(const b of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(b>=0&&b<N&&!seen[b]&&!o2[b]&&m[b]>=HO-2){seen[b]=1;l.push(b)}}if(l.length>N*HA)for(const i of l)o2[i]=1}
   }
-  if(!light)for(let q=0;q<(shoe?2:5);q++){const o=o2.slice(),lim=Math.min(238,med+75);for(let i=0;i<N;i++)if(!o2[i]&&m[i]>lim&&chroma(i)<26){const x=i%W;if(x&&o2[i-1]||x<W-1&&o2[i+1]||i>=W&&o2[i-W]||i<N-W&&o2[i+W])o[i]=1}o2=o}
+  if(!light)for(let q=0;q<(sn?1:shoe?2:5);q++){const o=o2.slice(),lim=Math.min(238,med+75);for(let i=0;i<N;i++)if(!o2[i]&&m[i]>lim&&chroma(i)<26){const x=i%W;if(x&&o2[i-1]||x<W-1&&o2[i+1]||i>=W&&o2[i-W]||i<N-W&&o2[i+W])o[i]=1}o2=o}
   const lab=new Int32Array(N),sz=[0];for(let a=0;a<N;a++){if(o2[a]||lab[a])continue;const id=sz.length,l=[a];lab[a]=id;for(let q=0;q<l.length;q++){const i=l[q],x=i%W;for(const b of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(b>=0&&b<N&&!o2[b]&&!lab[b]){lab[b]=id;l.push(b)}}sz.push(l.length)}
   const big=Math.max(...sz),A=new Uint8Array(N);for(let i=0;i<N;i++)A[i]=lab[i]&&sz[lab[i]]>big*(kind==='belt'||shoe?.15:.03)?255:0;
   // spread the fabric color past the edge, so no white rim shows
