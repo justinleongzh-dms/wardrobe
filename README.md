@@ -1,2 +1,5 @@
-# wardrobe
-A 3D walk-in closet that picks an outfit by the weather
+# Wardrobe
+
+A 3D walk-in closet that picks an outfit by the weather. This is a view-only copy: nothing can be changed or saved here.
+
+Made with three.js. The window view is a made-up picture, and the weather is a saved forecast.
