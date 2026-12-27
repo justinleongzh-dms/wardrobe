@@ -108,7 +108,17 @@ function put(col,id,data){
 }
 // People I share the link with get a read-only copy of the closet that comes with the page
 let guest=false,gp=null;
-const asGuest=()=>gp||=(async()=>{try{const g=await fetch('./guest.json').then(r=>r.json());if(Object.keys(live).length)return;guest=true;document.body.classList.add('guest');for(const[id,i]of Object.entries(g.items))if(i.photo){i.photo='g-'+id;urls[i.photo]=`./clothes/${id}.jpg`}Object.assign(S,{items:g.items,fits:g.fits,weather:g.weather,plan:g.plan||{},worn:{}});$('sync').textContent='';draw()}catch(e){gp=null;$('sync').textContent='The closet did not load. Reopen the page.'}})();
+// The public page asks Open-Meteo itself, so the weather is the real one each time it is opened. The saved forecast stays when that fails.
+let wxAt=0;async function liveWx(){
+  if(!guest||Date.now()-wxAt<15*6e4)return;const was=wxAt;wxAt=Date.now();
+  try{
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=40.81&longitude=-96.70&hourly=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,wind_speed_10m_max&forecast_days=8&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FChicago&timeformat=unixtime');if(!r.ok)throw 0;
+    const x=await r.json(),H=x.hourly,D=x.daily,iso=t=>new Date(t*1000).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});if(!(H?.temperature_2m?.length>100&&D?.time?.length>5))throw 0;
+    S.weather={...S.weather,home:{...S.weather?.home,on:iso(Date.now()/1000),days:D.time.map((t,i)=>({d:iso(t),hi:D.temperature_2m_max[i],lo:D.temperature_2m_min[i],code:D.weather_code[i],rain:D.precipitation_probability_max[i]??0,wind:D.wind_speed_10m_max[i]})),h:{t0:new Date(H.time[0]*1000).toISOString(),t:H.temperature_2m,c:H.weather_code,cl:H.cloud_cover,w:H.wind_speed_10m}}};draw();
+  }catch(e){wxAt=was}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveWx()});
+const asGuest=()=>gp||=(async()=>{try{const g=await fetch('./guest.json').then(r=>r.json());if(Object.keys(live).length)return;guest=true;document.body.classList.add('guest');for(const[id,i]of Object.entries(g.items))if(i.photo){i.photo='g-'+id;urls[i.photo]=`./clothes/${id}.jpg`}Object.assign(S,{items:g.items,fits:g.fits,weather:g.weather,plan:g.plan||{},worn:{}});$('sync').textContent='';draw();liveWx()}catch(e){gp=null;$('sync').textContent='The closet did not load. Reopen the page.'}})();
 const notGuest=()=>{if(guest){guest=false;document.body.classList.remove('guest')}};
 async function boot(){
   if(!window.claude?.use)return asGuest();
@@ -222,7 +232,7 @@ function skyP(){
   $('sheet').innerHTML=`<div class="in row" style="justify-content:space-between;flex-wrap:nowrap"><div><h1>${near}</h1><p class="sub">${t0>s.dn||t0<s.up?'Sunrise '+tm(t0>s.dn?sunTimes(add(d,1)).up:s.up):'Sunset '+tm(s.dn)}. Wind ${kmh(now?.wind??w?.wind??0)} km/h.</p></div><button class="go" data-a="tab" data-id="today" style="flex:none">My outfit</button></div>
 ${hs.length?`<div class="hr" role="group" aria-label="Hour by hour">${hs.map(([ms,h],i)=>{const n=d===nd&&!i;return`<button data-a="hr" data-id="${n?'':ms}" aria-pressed="${n?!S.hr:S.hr===ms}" aria-label="${n?'Now':tm(ms,{hour:'numeric'})}, ${cel(h.t)} degrees, ${sky(h.code)}">${n?'Now':tm(ms,{hour:'numeric'})}${IC(h.code,ms)}<b>${cel(h.t)}°</b></button>`}).join('')}</div>`:''}
 <div class="wk" role="group" aria-label="This week">${[0,1,2,3,4,5,6].map(k=>{const x=add(nd,k),y=S.weather.home?.days?.find(z=>z.d===x);return`<button data-a="d" data-id="${x}" aria-pressed="${x===d}">${k?dn(x,{weekday:'short'}):'Today'}${y?IC(y.code,day(x).getTime()+13*36e5):''}<em>${y?cel(y.hi)+'°<br>'+cel(y.lo)+'°':''}</em></button>`}).join('')}</div>
-<div class="in" style="margin-top:8px"><details class="fd" ${S.man||S.fd?'open':''}><summary data-a="fd">Feels different outside?</summary><label class="f">Set it to <span id="tv" style="display:inline">${cel(S.man?.hi??w?.hi??50)}°C</span><input id="temp" type="range" min="-25" max="42" value="${Math.round(((S.man?.hi??w?.hi??50)-32)/1.8)}" style="margin-top:0"></label><div class="row"><button data-a="wet" aria-pressed="${!!S.man?.wet}" class="${S.man?.wet?'go':'line'}">Wet or snowing</button>${S.man?'<button class="line" data-a="auto">Use the forecast</button>':''}</div>${S.weather.home?`<p class="sub" style="margin-block:10px 6px">Lincoln forecast from Open-Meteo, saved ${dn(S.weather.home.on,{weekday:'short',month:'short',day:'numeric'})}. The view is made up, not a camera.</p>`:''}</details></div>`;
+<div class="in" style="margin-top:8px"><details class="fd" ${S.man||S.fd?'open':''}><summary data-a="fd">Feels different outside?</summary><label class="f">Set it to <span id="tv" style="display:inline">${cel(S.man?.hi??w?.hi??50)}°C</span><input id="temp" type="range" min="-25" max="42" value="${Math.round(((S.man?.hi??w?.hi??50)-32)/1.8)}" style="margin-top:0"></label><div class="row"><button data-a="wet" aria-pressed="${!!S.man?.wet}" class="${S.man?.wet?'go':'line'}">Wet or snowing</button>${S.man?'<button class="line" data-a="auto">Use the forecast</button>':''}</div>${S.weather.home?`<p class="sub" style="margin-block:10px 6px">Lincoln forecast from Open-Meteo, ${dn(S.weather.home.on,{weekday:'short',month:'short',day:'numeric'})}. The view is made up, not a camera.</p>`:''}</details></div>`;
 }
 function todayP(){
   const d=S.d,w=wx(d),{c,L,done,q,P}=choose(d),f=c&&S.fits[c],o=f&&dress(f,w,d);shown=o;hudWx(1);
@@ -280,7 +290,7 @@ function sync(){
   const f=$('flat');f.hidden=!no3d;if(no3d){$('open').hidden=true;f.innerHTML=S.tab!=='closet'&&shown?bed(shown.l):S.items[S.pull||S.foc]?`<div class="shot">${pic(S.items[S.pull||S.foc])}</div>`:'';return}
   if(!room)return;if(!is3())return room.stop();
   const list=Object.entries(S.items).filter(([,i])=>i.photo).map(([id,i])=>({id,url:src(i),kind:i.kind,name:i.name,color:i.color,note:i.note,buckle:i.buckle,legs:i.legs})),key=JSON.stringify(list);if(key!==sent&&list.length){sent=key;room.setItems(list)}
-  if(shown&&S.tab!=='closet')room.setOutfit([...shown.l,...shown.take.filter(i=>i.kind!=='thermal')].map(i=>i.id));
+  if(shown&&S.tab!=='closet')room.setOutfit([...shown.l,...shown.take].map(i=>i.id));
   const s=skyState(),sk=JSON.stringify([Math.round(s.el),Math.round(s.az/2),Math.round(s.cloud*20),s.rain,s.snow,s.fog,s.ground,Math.round(s.cold*10)]);if(sk!==sync.k){sync.k=sk;room.setSky(s)}
   const wide=innerWidth>=900,sh=$('sheet').getBoundingClientRect();room.setInset(wide?70:innerHeight-sh.top-8,wide?S.tab==='closet'?76:12:S.tab==='today'?66:$('hud').offsetHeight+18,wide&&S.tab!=='closet'?sh.right+8:0);
   const v=S.tab==='today'?'today':S.tab==='sky'?'window':S.z;if(room.view()!==v)room.go(v,S.foc);if(S.pull!==sync.p){sync.p=S.pull;room.pull(S.pull)}

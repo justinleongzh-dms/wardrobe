@@ -45,6 +45,10 @@ export function cutout(img,max=512,kind=''){
   if(!light)for(let q=0;q<(sn?1:shoe?2:5);q++){const o=o2.slice(),lim=Math.min(238,med+75);for(let i=0;i<N;i++)if(!o2[i]&&m[i]>lim&&chroma(i)<26){const x=i%W;if(x&&o2[i-1]||x<W-1&&o2[i+1]||i>=W&&o2[i-W]||i<N-W&&o2[i+W])o[i]=1}o2=o}
   const lab=new Int32Array(N),sz=[0];for(let a=0;a<N;a++){if(o2[a]||lab[a])continue;const id=sz.length,l=[a];lab[a]=id;for(let q=0;q<l.length;q++){const i=l[q],x=i%W;for(const b of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(b>=0&&b<N&&!o2[b]&&!lab[b]){lab[b]=id;l.push(b)}}sz.push(l.length)}
   const big=Math.max(...sz),A=new Uint8Array(N);for(let i=0;i<N;i++)A[i]=lab[i]&&sz[lab[i]]>big*(kind==='belt'||shoe?.15:.03)?255:0;
+  if(light&&!shoe&&!/belt|tie|glasses|gloves|umbrella/.test(kind)){ // white cloth on a white photo: a smooth outline, without crumbs of the soft shadow
+    let a=Float32Array.from(A,v=>v?1:0);const r=Math.max(2,Math.round(Math.max(W,H)/110));for(let q=0;q<2;q++)for(const[s,L,M]of[[1,W,H],[W,H,W]]){const o=new Float32Array(N);for(let y=0;y<M;y++){const b=s===1?y*W:y;let t=0;for(let x=-r;x<L;x++){if(x+r<L)t+=a[b+(x+r)*s];if(x-r-1>=0)t-=a[b+(x-r-1)*s];if(x>=0)o[b+x*s]=t/(2*r+1)}}a=o}
+    for(let i=0;i<N;i++)A[i]=A[i]&&a[i]>.78?255:0;const L2=new Int32Array(N),z2=[0];for(let c=0;c<N;c++){if(!A[c]||L2[c])continue;const id=z2.length,l=[c];L2[c]=id;for(let q=0;q<l.length;q++){const i=l[q],x=i%W;for(const n of[x?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(n>=0&&n<N&&A[n]&&!L2[n]){L2[n]=id;l.push(n)}}z2.push(l.length)}const mx=Math.max(...z2);for(let i=0;i<N;i++)if(A[i]&&z2[L2[i]]<mx*.04)A[i]=0;
+  }
   // spread the fabric color past the edge, so no white rim shows
   const im2=new ImageData(W,H),q=im2.data;let r0=0,g0=0,b0=0,c0=0;for(let i=0;i<N;i++){const j=i*4;if(A[i]){q[j]=p[j];q[j+1]=p[j+1];q[j+2]=p[j+2];q[j+3]=255;r0+=p[j];g0+=p[j+1];b0+=p[j+2];c0++}}
   const[c1,g1]=mk(W,H);g1.putImageData(im2,0,0);const[c3,g3]=mk(W,H);g3.drawImage(c1,0,0);g3.globalCompositeOperation='destination-over';g3.imageSmoothingQuality='high';
@@ -96,12 +100,13 @@ vec3 sky(vec3 d){
   float nt=1.-smoothstep(-.18,-.02,e);
   if(nt>.01){vec2 g=vec2(atan(d.x,-d.z),d.y)*95.;float r=h2(floor(g));vec2 q=fract(g)-.5-(vec2(h2(floor(g)+7.),h2(floor(g)+3.))-.5)*.7;c+=nt*(1.-cloud)*step(.90,r)*smoothstep(.11,.0,length(q))*(.5+.5*sin(time*1.7+r*90.))*vec3(.8,.88,1.)*1.2;
     float mo=dot(d,moonDir);c+=nt*(1.-cloud*.8)*(smoothstep(.99965,.9998,mo)*vec3(1.5,1.45,1.3)+pow(max(mo,0.),500.)*.12);}
-  vec2 p=d.xz/(d.y+.11)*.62+vec2(time*.004*(1.+wind*.08),0.);float n=fbm(p),n2=fbm(p+sunDir.xz*.3+vec2(.05,.1)),cv=mix(.74,.24,cloud),a=smoothstep(cv,cv+.26,n)*smoothstep(-.01,.07,d.y);
+  vec2 p=d.xz/(d.y+.11)*.62+vec2(time*.004*(1.+wind*.08),0.);float n=fbm(p),n2=fbm(p+sunDir.xz*.3+vec2(.05,.1)),cv=mix(.74,.24,pow(cloud,.7)),a=smoothstep(cv,cv+.26,n)*smoothstep(-.01,.07,d.y);
   float li=clamp(.55+(n-n2)*2.4,0.,1.);
   vec3 hi=mix(vec3(.050,.055,.075),vec3(1.25,1.22,1.18),day)+dusk*side*vec3(.85,.30,.12),lo=mix(vec3(.020,.024,.036),vec3(.50,.57,.68),day)+dusk*vec3(.16,.05,.10);
   hi=mix(hi,vec3(dot(hi,vec3(.33)))*vec3(.70,.74,.80),smoothstep(.75,1.,cloud));
   c=mix(c,mix(lo,hi,li),a*(.92-.1*y));
   float wet=max(rain,snow);c=mix(c,mix(lo,hi,.45+.35*n),wet*.75);
+  c=mix(c,mix(vec3(.030,.033,.042),vec3(.63,.655,.69),day)*(.74+.52*n)+dusk*side*vec3(.16,.08,.05),smoothstep(.72,.96,cloud)*.94);
   vec3 fg=mix(vec3(.04,.045,.06),vec3(.80,.84,.88),day);return mix(c,fg,fog*.85);
 }
 float flakes(vec2 u,float t){float s=0.;for(int i=0;i<6;i++){float f=float(i),k=9.+f*7.;vec2 q=u*k;q.y+=t*(1.5+.35*f)*(.75+k*.018);q.x+=sin(t*.35+f*2.1+q.y*.25)*.55+t*wind*.018*(f+1.);vec2 c=floor(q),w=fract(q)-.5;vec2 o=vec2(h2(c+f*3.),h2(c+f*9.+4.))-.5;float r=(.05+.09*h2(c+f))*(1.-f*.07);s+=smoothstep(r,r*.25,length(w-o*.7))*step(1.-snow*.75,h2(c+f*5.+.3))*(1.-f*.1);}return min(s,1.);}
@@ -306,9 +311,13 @@ export function createRoom(canvas,opt={}){
     for(const o of stand.values())o.parent?.remove(o);stand.clear();const l=want.map(id=>items.get(id)).filter(e=>e?.s),by=(...k)=>l.filter(e=>k.includes(e.it.kind)),put=(e,x,y,z,ry,sc=1)=>{const g=body(e.it,{...e.s,g:fine(e)});g.position.set(x,y,z);g.rotation.y=ry;g.scale.setScalar(sc);g.userData.on=1;back3.add(g);stand.set(e.it.id,g);return g};
     const out=by('coat','jacket','puffer')[0],lay=by('blazer','cardigan','hoodie','overshirt','vest','lab'),top=by('shirt','polo','tee','sweater')[0],pt=by('pants','jeans','shorts')[0],sh=by('dress','sneaker','boots')[0],belt=by('belt')[0],tie=by('tie')[0],Y=1.977,side=[...lay,out].filter(Boolean),mx=OX+(side.length?.585+OX*.25:.42),sx=OX*.6;
     side.forEach((e,i)=>put(e,sx+(side.length>1?(i===side.length-1?.08:.3):.14),Y,RZ-.02-.04*i,.16-.03*i));
-    if(top)put(top,mx,Y,RZ+.04,-.08);
+    if(top){const g=put(top,mx,Y,RZ+.04,-.08);if(pt){ // tucked in: the hem ends at the belt, the sleeves hang free
+      const o=top.s.m,m=o.clone(),v=1-.112/top.s.h;m.onBeforeCompile=s=>{o.onBeforeCompile(s);s.uniforms.tk={value:v};s.fragmentShader='uniform float tk;\n'+s.fragmentShader.replace('#include <alphatest_fragment>','if(vMapUv.y>tk&&abs(vMapUv.x-.5)<.325)diffuseColor.a=0.;\n#include <alphatest_fragment>')};m.customProgramCacheKey=()=>'cloth-tucked';g.children[g.children.length-1].material=m}}
     if(pt){const g=new T.Group(),b=body(pt.it,{...pt.s,g:fine(pt)});b.remove(b.children[0]);b.children[0].position.y=0;g.add(b);g.position.set(mx,top?Y-.062-top.s.h+.135:Y-.08,RZ+.03+(top?.03:0));g.rotation.y=-.1;g.userData.id=pt.it.id;if(belt){const s=strap(belt.it,pt.s);s.position.y=-.034;g.add(s)}back3.add(g);stand.set(pt.it.id,g)}
     if(tie&&top){const g=body(tie.it,tie.s);g.remove(g.children[0]);g.children[0].position.y=0;const k=tie.s.w>tie.s.h?1:.86;g.scale.setScalar(k);g.position.set(mx-.002,Y-(k===1?.085:.068),RZ+.03+top.s.th/2+.014);g.rotation.set(-.02,-.1,0);back3.add(g);stand.set(tie.it.id,g)}
+    // thermals go on first, so they hang just behind the shirt and pants, a bit to the left
+    const th=by('thermal'),tt=th.find(e=>e.s.h<=.9),tl=th.find(e=>e.s.h>.9),tx=mx-.19;if(tt){const g=put(tt,tx,Y-.012,RZ-.004,.02),o=tt.s.m,m=o.clone();m.onBeforeCompile=o.onBeforeCompile;m.customProgramCacheKey=o.customProgramCacheKey;if(Math.min(...tt.s.avg)>150)m.color.setRGB(.6,.585,.56);g.children[g.children.length-1].material=m}
+    if(tl){const g=body(tl.it,{...tl.s,g:fine(tl)});g.remove(g.children[0]);g.children[0].position.y=0;g.position.set(tx,Y-.062-(tt?tt.s.h:.7)+.1,RZ-.014);g.rotation.y=-.04;back3.add(g);stand.set(tl.it.id,g)}
     if(sh)put(sh,mx+.01,.001,RZ+.2,-.14,1.08);
     const sm=by('glasses','sunglasses','gloves','umbrella','hat','scarf','bag'),SP2={glasses:[-.115,.245],sunglasses:[.11,.245],gloves:[-.095,.03],umbrella:[.165,.02],hat:[.06,.03],scarf:[.1,.02],bag:[.1,.02]};if(!pt&&belt)sm.push(belt);
     for(const e of sm){const g=body(e.it,e.s),[x,y]=SP2[e.it.kind]||[.07,.04];g.position.set(x,y,.012+e.s.th*.4);g.scale.setScalar(e.it.kind==='umbrella'?.9:e.it.kind==='gloves'?.98:1.3);tray.add(g);stand.set(e.it.id,g)}
