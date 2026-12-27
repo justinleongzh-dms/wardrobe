@@ -139,7 +139,7 @@ void main(){
   if(r.a<.996){vec4 v=pInv*vec4(vU*2.-1.,1.,1.);vec3 d=normalize((cam*vec4(v.xyz/v.w,0.)).xyz);if(d.z<-.02){
     float day=smoothstep(-.13,.16,sunDir.y);vec2 g=(eye+d*((-2.6-eye.z)/d.z)).xy;vec3 w=vec3(0.),b=d;if(rain>.01){w=beads(g);b=normalize(d+vec3(-w.xy*.22,0.));}
     vec3 o=outside(b)*1.05;if(rain>.01)o=o*(1.-.18*min(1.,length(w.xy)))+w.z*mix(.05,.55,day);
-    if(cold>.01){vec2 z=vec2(min(g.x+.9,-.13-g.x),min(g.y-.12,2.5-g.y));float f=smoothstep(.20*cold,.0,min(z.x,z.y)+(fbm(g*9.)-.5)*.16)*(.55+.45*ns(g*85.));o=mix(o,mix(vec3(.10,.12,.17),vec3(.86,.92,1.),day),f*.72);}
+    if(cold>.01){vec2 z=vec2(min(g.x+.9,-.13-g.x),min(g.y-.12,2.5-g.y));float k=clamp(cold*3.,0.,1.),f=k*(1.-smoothstep(0.,.05+.15*cold,min(z.x,z.y)+(fbm(g*9.)-.5)*.16*k))*(.55+.45*ns(g*85.));o=mix(o,mix(vec3(.10,.12,.17),vec3(.86,.92,1.),day),f*.72);}
     c+=o*(1.-r.a);}}
   c+=texture2D(tBloom,vU).rgb*.55;vec2 q=(vU-.5)*vec2(min(ratio,1.),1.);c*=1.-dot(q,q)*.42;
   gl_FragColor=vec4(c*expo,1.);
