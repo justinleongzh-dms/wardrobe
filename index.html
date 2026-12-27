@@ -34,7 +34,7 @@ img,svg{display:block;max-width:100%}
 .wx .nx{display:flex;gap:4px;margin-inline-start:4px;padding:7px 8px;border-radius:16px;background:#1c130d99;text-shadow:none}.nx em{font-style:normal;font-size:13px;line-height:1.15;display:grid;gap:3px;justify-items:center;min-width:42px}.nx strong{font-weight:600;font-size:15px}.nx .ic{width:20px;height:20px}@media(max-width:899px){.wx{width:100%;align-items:flex-start}.wx .nx{margin-inline-start:auto;padding:5px 4px;gap:0}.nx .ic{display:none}}@media(max-width:389px){.wx .nx{display:none}}
 .wx b{flex:none;white-space:nowrap;padding-inline-end:.06em}.wx span{min-width:0}@media(max-width:480px){.wx b.lg{font-size:44px}.wx{gap:9px}}
 .wx b small{font-size:.42em;font-weight:600;letter-spacing:0;vertical-align:.95em;margin-inline-start:.04em}
-.guest [data-a=wear],.guest [data-a=new],.guest [data-a=fit],.guest [data-a=try],.guest [data-a=edit]:not(.it){display:none}.guest .act{grid-template-columns:1fr 1fr}
+.guest [data-a=new],.guest [data-a=fit],.guest [data-a=try],.guest [data-a=edit]:not(.it){display:none}
 @media(min-width:900px){.wx b{font-size:76px}.wx{gap:16px;padding-inline:28px}.nx em{min-width:50px}}
 .wx u{text-decoration:none;font-weight:600;font-size:14px;background:#1c130dbf;border-radius:99px;padding:3px 11px;margin-top:5px;display:inline-block;text-shadow:none}
 .need{display:grid;gap:8px 6px;padding-inline:14px;margin-top:10px}.need button{background:none;padding:0;min-height:0;border-radius:14px;font-size:13px;line-height:1.2;font-weight:500;display:grid;gap:4px;justify-items:center}
@@ -87,6 +87,7 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(640px,
 </style></head><body>
 <div id="sync" role="status"></div><div id="stage"><canvas id="cv" tabindex="0" aria-label="3D closet. Use the section buttons, then the arrow keys to move along the rail."></canvas><div id="flat"></div><p id="open" role="status"><span>Opening the closet…<small>The first time can take half a minute.</small></span></p></div><div id="hud"></div><main id="m" class="page"></main><section id="sheet" aria-label="Details"></section><nav id="nav" aria-label="Pages"></nav><dialog id="dlg" aria-label="Edit"></dialog><div id="toast" role="status"></div>
 <script>
+const NAV=Object.getOwnPropertyDescriptor(window,'history').get.call(window);
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -101,6 +102,7 @@ const COLS=['items','fits','worn','plan','weather'];
 let db=null,assets=null,live={},chain={},E=null,tt,room=null,no3d=false;const urls={};
 const toast=s=>{$('toast').textContent=s;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',3600)};
 function put(col,id,data){
+  if(guest&&!live[col]&&col==='worn'){const w={...S.worn};if(data)w[id]=data;else delete w[id];if(!keep(w)){toast('This browser does not let the page save.');return false}S.worn=w;draw();return true}
   if(guest&&!live[col]){toast('This is a view-only copy, so nothing is saved.');return false}
   if(db&&!live[col]){toast('Still loading. Try again in a moment.');return false}
   if(data)S[col][id]=data;else delete S[col][id];draw();if(!db)return true;
@@ -108,6 +110,15 @@ function put(col,id,data){
 }
 // People I share the link with get a read-only copy of the closet that comes with the page
 let guest=false,gp=null;
+const WORN='wardrobe.worn',SEEN='wardrobe.widget',stored=k=>{try{const o=JSON.parse(localStorage.getItem(k));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}},keep=(w,k=WORN)=>{try{localStorage.setItem(k,JSON.stringify(Object.fromEntries(Object.entries(w).filter(([d])=>d>add(today(),-120)))));return true}catch(e){return false}};
+// What I wore, as this browser remembers it. The phone widget adds its own days to the link: #worn=2026-12-27:outfit,... An empty outfit is one I took back.
+function wornHere(fits){
+  const w=Object.fromEntries(Object.entries(stored(WORN)).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&v&&Object.hasOwn(fits,v.fit))),m=/^#worn=(.*)$/.exec(location.hash);if(!m)return w;
+  const seen=stored(SEEN);for(const p of m[1].split(',').slice(0,40)){let d,f;try{[d,f='']=decodeURIComponent(p).split(':')}catch(e){continue}
+    if(!/^\d{4}-\d\d-\d\d$/.test(d)||d>add(today(),1)||f&&!Object.hasOwn(fits,f)||(seen[d]??'')===f)continue; // a day that came in before stays as I changed it here
+    if(f)w[d]={fit:f};else if(w[d]?.fit===seen[d])delete w[d];seen[d]=f}
+  keep(w);keep(seen,SEEN);try{NAV.replaceState(null,'',location.pathname+location.search)}catch(e){}return w;
+}
 // The public page asks Open-Meteo itself, so the weather is the real one each time it is opened. The saved forecast stays when that fails.
 let wxAt=0;async function liveWx(){
   if(!guest||Date.now()-wxAt<15*6e4)return;const was=wxAt;wxAt=Date.now();
@@ -117,8 +128,8 @@ let wxAt=0;async function liveWx(){
     S.weather={...S.weather,home:{...S.weather?.home,on:iso(Date.now()/1000),days:D.time.map((t,i)=>({d:iso(t),hi:D.temperature_2m_max[i],lo:D.temperature_2m_min[i],code:D.weather_code[i],rain:D.precipitation_probability_max[i]??0,wind:D.wind_speed_10m_max[i]})),h:{t0:new Date(H.time[0]*1000).toISOString(),t:H.temperature_2m,c:H.weather_code,cl:H.cloud_cover,w:H.wind_speed_10m}}};draw();
   }catch(e){wxAt=was}
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveWx()});
-const asGuest=()=>gp||=(async()=>{try{const g=await fetch('./guest.json').then(r=>r.json());if(Object.keys(live).length)return;guest=true;document.body.classList.add('guest');for(const[id,i]of Object.entries(g.items))if(i.photo){i.photo='g-'+id;urls[i.photo]=`./clothes/${id}.jpg`}Object.assign(S,{items:g.items,fits:g.fits,weather:g.weather,plan:g.plan||{},worn:{}});$('sync').textContent='';draw();liveWx()}catch(e){gp=null;$('sync').textContent='The closet did not load. Reopen the page.'}})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveWx()});addEventListener('hashchange',()=>{if(guest){S.worn=wornHere(S.fits);S.n=0;S.P=null;draw()}});
+const asGuest=()=>gp||=(async()=>{try{const g=await fetch('./guest.json').then(r=>r.json());if(Object.keys(live).length)return;guest=true;document.body.classList.add('guest');for(const[id,i]of Object.entries(g.items))if(i.photo){i.photo='g-'+id;urls[i.photo]=`./clothes/${id}.jpg`}Object.assign(S,{items:g.items,fits:g.fits,weather:g.weather,plan:g.plan||{},worn:wornHere(g.fits)});$('sync').textContent='';draw();liveWx()}catch(e){gp=null;$('sync').textContent='The closet did not load. Reopen the page.'}})();
 const notGuest=()=>{if(guest){guest=false;document.body.classList.remove('guest')}};
 async function boot(){
   if(!window.claude?.use)return asGuest();
